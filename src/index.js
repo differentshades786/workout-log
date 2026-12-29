@@ -529,11 +529,17 @@ function rd(v,q,f,le){
 }
 
 function decodeFit(buf){
-  const v=new DataView(buf),hs=v.getUint8(0),end=Math.min(buf.byteLength,hs+v.getUint32(4,true)),defs={},ses=[],lap=[];
-  let p=hs;
+  const v=new DataView(buf),hs=v.getUint8(0),end=Math.min(buf.byteLength,hs+v.getUint32(4,true)),defs={},ses=[],lap=[],rec=[];
+  let p=hs,lastTs=0;
   while(p<end){
     const h=v.getUint8(p++);
-    if(h&0x80){const d=defs[(h>>5)&3];if(!d)break;p+=d.size;continue}
+    if(h&0x80){
+      const d=defs[(h>>5)&3];if(!d)break;
+      const off=h&0x1f;
+      lastTs=(lastTs&~0x1f)+off+((off<(lastTs&0x1f))?32:0);
+      if(d.gm==20){const o={253:lastTs};let q=p;d.fields.forEach(f=>{o[f.n]=rd(v,q,f,d.le);q+=f.sz});rec.push(o)}
+      p+=d.size;continue;
+    }
     const lt=h&0x0f;
     if(h&0x40){
       p++;const le=v.getUint8(p++)==0,gm=v.getUint16(p,le);p+=2;
@@ -543,43 +549,91 @@ function decodeFit(buf){
       defs[lt]={gm,le,fields,size};
     }else{
       const d=defs[lt];if(!d)break;
-      if(d.gm==18||d.gm==19){const o={};let q=p;d.fields.forEach(f=>{o[f.n]=rd(v,q,f,d.le);q+=f.sz});(d.gm==18?ses:lap).push(o)}
+      if(d.gm==18||d.gm==19||d.gm==20){
+        const o={};let q=p;d.fields.forEach(f=>{o[f.n]=rd(v,q,f,d.le);q+=f.sz});
+        if(o[253]!=null)lastTs=o[253];
+        (d.gm==18?ses:d.gm==19?lap:rec).push(o);
+      }
       p+=d.size;
     }
   }
-  return{ses,lap};
+  return{ses,lap,rec};
 }
 
 function isFit(b){return b.byteLength>14&&new TextDecoder().decode(new Uint8Array(b,8,4))=='.FIT'}
 
 function fitRide(buf,name){
   let r=null;try{r=decodeFit(buf)}catch(x){}
-  const s=r&&r.ses[0];
-  if(!s){$('fitout').textContent='Couldn\\u2019t find a ride summary in that .fit file.';return}
-  const d={},put=(k,v)=>{if(v!=null&&isFinite(v)&&v>0)d[k]=String(Math.round(v))};
-  const t=s[8]??s[7];
-  if(t!=null){const sec=Math.round(t/1000);d.time=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-  if(s[9]!=null)d.dist=(s[9]/100/1609.344).toFixed(2);
-  put('cal',s[11]);put('hr',s[16]);put('hrmax',s[17]);put('cad',s[18]);put('cadmax',s[19]);put('pw',s[20]);put('pwmax',s[21]);put('pwnp',s[34]);
-  if(s[22]!=null)put('elev',s[22]*3.28084);
-  if(s[48]!=null)put('kj',s[48]/1000);
-  let ms=s[125]??s[15];if(ms==null)ms=Math.max(0,...r.lap.map(l=>l[111]??l[14]??0));
-  if(ms>0)d.spdmax=(ms/1000*2.23694).toFixed(1);
-  d.name=name.replace(/\\.fit$/i,'').replace(/_/g,' ');
+  const s=(r&&r.ses[0])||{};
+  const rec=(r&&r.rec)||[];
+  if(!r||(!r.ses.length&&!rec.length)){$('fitout').textContent='Couldn\u2019t find ride data in that .fit file.';return}
 
-  const startSec=s[2]??s[253];
+  const d={},put=(k,v)=>{if(v!=null&&isFinite(v)&&v>0)d[k]=String(Math.round(v))};
+  const avg=arr=>arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:null;
+  const maxOf=arr=>arr.length?Math.max(...arr):null;
+
+  // 1. Time (session timer -> record span)
+  let sec=s[8]??s[7]?Math.round((s[8]??s[7])/1000):null;
+  if(!sec&&rec.length>1){
+    let mov=0;
+    for(let i=1;i<rec.length;i++){const dt=(rec[i][253]||0)-(rec[i-1][253]||0);if(dt>0&&dt<=10)mov+=dt}
+    sec=mov||((rec[rec.length-1][253]||0)-(rec[0][253]||0));
+  }
+  if(sec>0)d.time=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+
+  // 2. Distance (session -> last record distance in cm)
+  const distCm=s[9]??maxOf(rec.map(x=>x[5]).filter(v=>v!=null));
+  if(distCm>0)d.dist=(distCm/100/1609.344).toFixed(2);
+
+  // 3. Power, HR, Cadence, Speed, Elevation, Work (session -> record fallback)
+  const pws=rec.map(x=>x[7]).filter(v=>v!=null&&v>0);
+  const hrs=rec.map(x=>x[3]).filter(v=>v!=null&&v>0);
+  const cads=rec.map(x=>x[4]).filter(v=>v!=null&&v>0);
+  const spds=rec.map(x=>x[73]??x[6]).filter(v=>v!=null&&v>0);
+  const alts=rec.map(x=>x[78]??x[2]).filter(v=>v!=null);
+
+  put('cal',s[11]);
+  put('hr',s[16]??avg(hrs));
+  put('hrmax',s[17]??maxOf(hrs));
+  put('cad',s[18]??avg(cads));
+  put('cadmax',s[19]??maxOf(cads));
+  const avgPw=s[20]??avg(pws);
+  put('pw',avgPw);
+  put('pwmax',s[21]??maxOf(pws));
+  put('pwnp',s[34]);
+
+  let elevM=s[22];
+  if(elevM==null&&alts.length>1){
+    let gain=0;
+    for(let i=1;i<alts.length;i++){const diff=(alts[i]-alts[i-1])/5;if(diff>0.5)gain+=diff}
+    if(gain>0)elevM=gain;
+  }
+  if(elevM>0)put('elev',elevM*3.28084);
+
+  if(s[48]!=null)put('kj',s[48]/1000);
+  else if(avgPw>0&&sec>0)put('kj',(avgPw*sec)/1000);
+
+  let ms=s[125]??s[15];
+  if(ms==null&&r.lap.length)ms=Math.max(0,...r.lap.map(l=>l[111]??l[14]??0));
+  if(!ms&&spds.length)ms=maxOf(spds);
+  if(ms>0)d.spdmax=(ms/1000*2.23694).toFixed(1);
+
+  d.name=name.replace(/\.fit$/i,'').replace(/_/g,' ');
+
+  // 4. Local UK start date & device auto-detection
+  const startSec=s[2]??s[253]??rec[0]?.[253];
   const dd=new Date((startSec+631065600)*1000);
   fitDateKey=key(new Date(dd.getFullYear(),dd.getMonth(),dd.getDate(),12));
 
   const subSport=s[6];
   const headText=new TextDecoder('latin1').decode(new Uint8Array(buf)).toLowerCase();
-  const isIndoor=subSport===58||subSport===6||headText.includes('mywhoosh');
+  const isIndoor=subSport===58||subSport===6||headText.includes('mywhoosh')||headText.includes('wattbike');
   const autoType=isIndoor?'indoor':(dd.getHours()<13?'out':'home');
-  const autoLabel=isIndoor?'MyWhoosh (Indoor ride)':(autoType=='out'?'Wahoo BOLT (Ride to work)':'Wahoo BOLT (Ride home)');
+  const autoLabel=isIndoor?'Indoor ride':(autoType=='out'?'Ride to work':'Ride home');
 
   $('imtype').value=autoType;
   $('imtypewrap').hidden=false;
-  $('fitout').textContent='Read .fit file ('+r.lap.length+' lap'+(r.lap.length==1?'':'s')+'). Confirm Save as below, then tap Save.';
+  $('fitout').textContent='Read .fit file ('+(r.ses.length?'summary':rec.length+' pts')+'). Confirm Save as below, then tap Save.';
   showPreview(d,fitDateKey,autoLabel);
 }
 
