@@ -141,9 +141,10 @@ const entry=k=>log[k]||{ride:0,w:[],rest:false};
 const miles=n=>(n*9.8).toFixed(1)+' miles';
 let adminPass='';
 try{adminPass=localStorage.getItem('adminPass')||''}catch(x){}
-let locked=!adminPass;
+let locked=!adminPass,guestMode=false;
 
 async function syncCloud(payload){
+  if(guestMode)return;
   const res=await fetch('/api/log',{
     method:'POST',
     headers:{'Content-Type':'application/json','X-Password':adminPass},
@@ -164,6 +165,7 @@ async function save(change){
   log={...log,[k]:e};
   months[m]={...months[m],[k]:e};
   render();
+  if(guestMode){$('msg').textContent='Guest mode (changes not saved)';return}
   try{
     await syncCloud({months:{[m]:months[m]}});
     $('msg').textContent='Saved';
@@ -355,7 +357,7 @@ function render(){
     $('p-'+s).hidden=openSec!=s;
   });
   $('date').textContent=key(sel)==key(today)?'Today':fmt(sel,{weekday:'short',day:'numeric',month:'short'});
-  $('lock').textContent=locked?'🔒 Locked':'🔓 Unlocked';$('lock').setAttribute('aria-pressed',locked);
+  $('lock').textContent=locked?'🔒 Locked':(guestMode?'👤 Guest (Demo)':'🔓 Unlocked');$('lock').setAttribute('aria-pressed',locked);
   $('next').disabled=key(sel)>=key(today);
   const out=e.out??e.ride>0,home=e.home??e.ride==2;
   const leg=(t,on,o,h)=>btn(t+'<small>'+miles(1)+'</small>','opt ride',on,()=>save({out:o,home:h,ride:o+h,rest:false}));
@@ -444,18 +446,26 @@ $('planreset').onclick=async()=>{
 
 $('lock').onclick=async()=>{
   if(!locked){
-    locked=true;adminPass='';
+    const wasGuest=guestMode;
+    locked=true;guestMode=false;adminPass='';
     try{localStorage.removeItem('adminPass')}catch(x){}
+    if(wasGuest){location.reload();return}
     render();
     return;
   }
-  const pass=(prompt('Enter password to unlock:')||'').trim();
+  const pass=(prompt('Enter password to unlock (or type guest for demo):')||'').trim();
   if(!pass)return;
+  if(pass.toLowerCase()==='guest'){
+    guestMode=true;locked=false;
+    $('msg').textContent='Guest mode — play around! Refresh or tap Guest to reset.';
+    render();
+    return;
+  }
   $('msg').textContent='Checking password…';
   try{
     const res=await fetch('/api/auth',{method:'POST',headers:{'X-Password':pass}});
     if(res.ok){
-      adminPass=pass;locked=false;
+      adminPass=pass;guestMode=false;locked=false;
       try{localStorage.setItem('adminPass',pass)}catch(x){}
       $('msg').textContent='Unlocked';
       render();
