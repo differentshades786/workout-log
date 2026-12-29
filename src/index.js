@@ -569,7 +569,7 @@ function fitRide(buf,name){
   fitDateKey=key(new Date(dd.getFullYear(),dd.getMonth(),dd.getDate(),12));
 
   const subSport=s[6];
-  const headText=new TextDecoder('latin1').decode(new Uint8Array(buf,0,Math.min(buf.byteLength,512))).toLowerCase();
+  const headText=new TextDecoder('latin1').decode(new Uint8Array(buf)).toLowerCase();
   const isIndoor=subSport===58||subSport===6||headText.includes('mywhoosh');
   const autoType=isIndoor?'indoor':(dd.getHours()<13?'out':'home');
   const autoLabel=isIndoor?'MyWhoosh (Indoor ride)':(autoType=='out'?'Wahoo BOLT (Ride to work)':'Wahoo BOLT (Ride home)');
