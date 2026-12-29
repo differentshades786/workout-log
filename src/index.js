@@ -627,7 +627,8 @@ function fitRide(buf,name){
 
   const subSport=s[6];
   const headText=new TextDecoder('latin1').decode(new Uint8Array(buf)).toLowerCase();
-  const isIndoor=subSport===58||subSport===6||headText.includes('mywhoosh')||headText.includes('wattbike');
+  const fname=name.toLowerCase();
+const isIndoor=subSport===58||subSport===6||headText.includes('mywhoosh')||headText.includes('wattbike')||/mywhoosh|wattbike|indoor|zwift|trainer/.test(fname);
   const autoType=isIndoor?'indoor':(dd.getHours()<13?'out':'home');
   const autoLabel=isIndoor?'Indoor ride':(autoType=='out'?'Ride to work':'Ride home');
 
