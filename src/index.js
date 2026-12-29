@@ -361,7 +361,7 @@ function render(){
   const leg=(t,on,o,h)=>btn(t+'<small>'+miles(1)+'</small>','opt ride',on,()=>save({out:o,home:h,ride:o+h,rest:false}));
   $('rides').replaceChildren(leg('Out to work',out,!out,home),leg('Back home',home,out,!home));
   rideForm(e,out,home);
-  $('indoorrow').replaceChildren(btn('I did an indoor ride<small>Tick to add the session details</small>','ride',!!e.indoor,()=>save({indoor:!e.indoor,rest:false})));
+  $('indoorrow').replaceChildren(btn('I did an indoor ride<small>Tick to add the session details</small>','ride',!!e.indoor,()=>save(e.indoor?{indoor:false,indoorData:null}:{indoor:true,rest:false})));
   indoorForm(e);
   $('works').replaceChildren(...W.map(([id,name,by,url,desc])=>{
     const row=document.createElement('div');row.className='w';
@@ -501,8 +501,8 @@ function showPreview(data,k,autoLabel){
     const typ=$('imtype').value;
     const cur=entry(k);
     const distVal=imInputs.dist.value.trim(),timeVal=imInputs.time.value.trim();
-    const alreadyDone=typ=='indoor'?(cur.indoor&&cur.indoorData?.dist==distVal&&cur.indoorData?.time==timeVal):(cur.legs?.[typ]?.time==timeVal&&timeVal);
-    if(alreadyDone){box.textContent='Skipped — this ride is already logged on '+fmt(parse(k),{weekday:'short',day:'numeric',month:'short'})+'.';return}
+const alreadyDone=typ=='indoor'?(cur.indoor&&timeVal&&cur.indoorData?.dist==distVal&&cur.indoorData?.time==timeVal):(cur.legs?.[typ]?.time==timeVal&&timeVal);
+if(alreadyDone){box.textContent='Skipped — this ride is already logged on '+fmt(parse(k),{weekday:'short',day:'numeric',month:'short'})+'.';return}
     const d={};IMF.forEach(([f])=>{const v=imInputs[f].value.trim();if(v)d[f]=v});
     if(!Object.keys(d).length){note.textContent='Nothing to save.';return}
     b.disabled=true;b.textContent='Saving\u2026';
