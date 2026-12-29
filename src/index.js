@@ -500,18 +500,21 @@ function showPreview(data,k,autoLabel){
     if(k>key(today)){note.textContent='That date is in the future.';return}
     const typ=$('imtype').value;
     const cur=entry(k);
-    const alreadyDone=typ=='indoor'?(cur.indoor&&cur.indoorData?.dist==imInputs.dist.value.trim()):(cur.legs?.[typ]?.time==imInputs.time.value.trim()&&cur.legs?.[typ]?.time);
+    const distVal=imInputs.dist.value.trim(),timeVal=imInputs.time.value.trim();
+    const alreadyDone=typ=='indoor'?(cur.indoor&&cur.indoorData?.dist==distVal&&cur.indoorData?.time==timeVal):(cur.legs?.[typ]?.time==timeVal&&timeVal);
     if(alreadyDone){box.textContent='Skipped — this ride is already logged on '+fmt(parse(k),{weekday:'short',day:'numeric',month:'short'})+'.';return}
     const d={};IMF.forEach(([f])=>{const v=imInputs[f].value.trim();if(v)d[f]=v});
     if(!Object.keys(d).length){note.textContent='Nothing to save.';return}
+    b.disabled=true;b.textContent='Saving\u2026';
     sel=view=parse(k);
     try{
       await applyFitRide(k,typ,d);
       $('imtypewrap').hidden=true;
       box.textContent='Saved to '+fmt(parse(k),{weekday:'short',day:'numeric',month:'short'})+'.';
     }
-    catch(x){note.textContent='That didn\\u2019t save. Check your connection and tap again.'}
+    catch(x){b.disabled=false;b.textContent='Save to '+fmt(parse(k),{day:'numeric',month:'short'});note.textContent='That didn\u2019t save. Check your connection and tap again.'}
   };
+
   box.replaceChildren(note,g,b);
 }
 
