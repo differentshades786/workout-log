@@ -2,10 +2,11 @@
   "name": "workout-log",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  "keep_vars": true,
   "kv_namespaces": [
     {
       "binding": "MY_DB",
-      "id": "your-unique-id-from-cloudflare"
+      "id": "7afd07b8b35d40ef96d21604d981af8f"
     }
   ]
 }
