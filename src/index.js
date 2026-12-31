@@ -73,6 +73,9 @@ summary{font-family:'Barlow Condensed',Barlow,sans-serif;font-size:1.5rem;font-w
 .status[hidden]{display:none}
 .status.ok{border-color:var(--ride)}
 .status b{display:block}
+.undo{margin-top:8px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);display:flex;gap:8px;align-items:center;justify-content:space-between}
+.undo[hidden]{display:none}
+.undo button{padding:4px 10px;font-weight:600}
 .dd{margin-top:10px;line-height:1.5}
 .dd b{display:block;margin-bottom:2px}
 .bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0}
@@ -107,6 +110,7 @@ summary{font-family:'Barlow Condensed',Barlow,sans-serif;font-size:1.5rem;font-w
 <button class="head" id="h-work"></button>
 <div class="panel" id="p-work" hidden><div id="works"></div><div id="workform"></div></div>
 <button id="rest" style="margin-top:8px">Rest day</button>
+<div class="undo" id="undo" hidden role="status"><span id="undotxt"></span><button type="button" id="undobtn">Undo</button></div>
 <h2>Progress</h2>
 <div class="seg" role="group" aria-label="Progress period"><button id="sg-w">This week</button><button id="sg-m">This month</button><button id="sg-a">All time</button></div>
 <div class="cards" id="pcards" style="margin-top:8px"></div>
@@ -143,6 +147,27 @@ const parse=k=>new Date(k+'T12:00');
 const fmt=(d,o)=>d.toLocaleDateString('en-GB',o);
 let today=add(new Date(),0),sel=today,view=today,log={},months={},ready=false;
 let openSec=null,openRideId=null,prog='w',expand=false,pi={dn:[],nx:0},planStart=null;
+let lastDeleted=null,undoTimer=null;
+
+function showUndo(label){
+  const box=$('undo');
+  $('undotxt').textContent='Removed '+label+'.';
+  box.hidden=false;
+  clearTimeout(undoTimer);
+  undoTimer=setTimeout(()=>{lastDeleted=null;box.hidden=true},8000);
+}
+
+$('undobtn').onclick=async()=>{
+  if(!lastDeleted||locked||!ready)return;
+  const{k,ride,index}=lastDeleted;
+  lastDeleted=null;clearTimeout(undoTimer);$('undo').hidden=true;
+  const cur=entry(k);
+  const nextRides=[...cur.rides];
+  nextRides.splice(Math.min(index,nextRides.length),0,ride);
+  const prevSel=sel;sel=parse(k);openSec=ride.kind;openRideId=ride.id;
+  await save({rides:nextRides,rest:false});
+  sel=prevSel;
+};
 let adminPass='';
 try{adminPass=localStorage.getItem('adminPass')||''}catch(x){}
 let locked=!adminPass,guestMode=false;
@@ -376,7 +401,17 @@ function renderRideList(kind,listEl,e){
     openB.onclick=()=>{openRideId=isOpen?null:r.id;render()};
     const delB=document.createElement('button');delB.type='button';delB.className='ritem-del';delB.textContent='Remove';
     delB.disabled=!ready||locked;
-    delB.onclick=()=>save({rides:e.rides.filter(x=>x.id!==r.id)});
+    delB.onclick = async () => {
+  const k = key(sel), cur = entry(k);
+  const idx = cur.rides.findIndex(x => x.id === r.id);
+  if (idx < 0) return;
+  const removed = cur.rides[idx];
+  const nextRides = cur.rides.filter(x => x.id !== r.id);
+  if (openRideId === r.id) openRideId = null;
+  lastDeleted = { k, ride: removed, index: idx };
+  await save({ rides: nextRides });
+  showUndo(removed.name || (kind === 'indoor' ? 'indoor ride' : 'outdoor ride'));
+};
     top.append(openB,delB);wrap.append(top);
     if(isOpen){
       const body=document.createElement('div');body.className='ritem-body';
@@ -425,16 +460,34 @@ function workForm(e){
     const g=document.createElement('div');g.className='f';g.style.marginTop='8px';
     const h=document.createElement('b');h.className='wide';h.textContent=W.find(x=>x[0]==id)[1]+' details (optional)';
     g.append(h);
+    const inputs={};
     [['time','Time (min)'],['hr','Avg heart rate (bpm)']].forEach(([f,label])=>{
       const l=document.createElement('label');l.textContent=label;
       const i=document.createElement('input');i.value=d[id]?.[f]??'';i.inputMode='numeric';i.disabled=!ready||locked;
-      i.onchange=()=>{const cur=entry(key(sel)).wd||{};save({wd:{...cur,[id]:{...(cur[id]||{}),[f]:i.value.trim()}}})};
-      l.append(i);g.append(l);
+      const commit=()=>{
+        const dk=key(sel);
+        if(!entry(dk).w.includes(id))return;
+        const v=i.value.trim();
+        const cur=entry(dk).wd||{};
+        if((cur[id]?.[f]??'')===v)return;
+        save({wd:{...cur,[id]:{...(cur[id]||{}),[f]:v}}});
+      };
+      i.onchange=commit;i.onblur=commit;
+      inputs[f]=i;l.append(i);g.append(l);
     });
+    const clr=document.createElement('button');clr.type='button';clr.className='wide';clr.textContent='Clear details';
+    clr.disabled=!ready||locked||(!d[id]?.time&&!d[id]?.hr);
+    clr.onclick=()=>{
+      const cur={...(entry(key(sel)).wd||{})};
+      delete cur[id];
+      inputs.time.value='';inputs.hr.value='';
+      wKey='';
+      save({wd:cur});
+    };
+    g.append(clr);
     return g;
   }));
-}
-function render(){
+}function render(){
   pi=planInfo();
   $('wkwrap').hidden=expand;$('mwrap').hidden=!expand;$('xp').textContent=expand?'Week ▴':'Month ▾';
   const e=entry(key(sel));
