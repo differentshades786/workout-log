@@ -115,6 +115,12 @@ summary{font-family:'Barlow Condensed',Barlow,sans-serif;font-size:1.5rem;font-w
 <div class="seg" role="group" aria-label="Progress period"><button id="sg-w">This week</button><button id="sg-m">This month</button><button id="sg-a">All time</button></div>
 <div class="cards" id="pcards" style="margin-top:8px"></div>
 <div id="adetail" hidden></div>
+<details><summary>Workout guide and plan</summary>
+<small>Repeat in this order, whichever days you train.</small>
+<p id="planinfo"></p>
+<button id="planreset">Restart plan today</button>
+<div id="plan" style="margin-top:8px"></div>
+</details>
 <details id="imp"><summary>Import ride</summary>
 <small>Choose a .fit file exported from Strava (Export Original). MyWhoosh / Wattbike indoor files auto-select Indoor ride; Wahoo BOLT outdoor files auto-select Outdoor ride.</small>
 <input type="file" id="imfit" accept=".fit" style="display:block;margin-top:8px">
@@ -125,12 +131,7 @@ summary{font-family:'Barlow Condensed',Barlow,sans-serif;font-size:1.5rem;font-w
 </div>
 <div id="imout" class="dd" role="status"></div>
 </details>
-<details><summary>Workout guide and plan</summary>
-<small>Repeat in this order, whichever days you train.</small>
-<p id="planinfo"></p>
-<button id="planreset">Restart plan today</button>
-<div id="plan" style="margin-top:8px"></div>
-</details>
+
 </main>
 <script>
 const W=[['A','Lower body','Caroline Girvan','https://www.youtube.com/watch?v=hzvZrSZhvVg','15 min.'],
